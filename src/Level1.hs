@@ -1,5 +1,4 @@
 {-# HLINT ignore readerExample "Use tuple-section" #-}
-
 -- | Обязательный уровень. Чтение программ, обход λ-термов и ввод-вывод.
 module Level1 where
 
@@ -11,7 +10,6 @@ import Data.List (delete)
 import Data.Maybe (listToMaybe)
 import System.Environment (getArgs)
 
-
 -- 1.1. Как работает bind?
 --
 -- Откройте экземпляры Monad для Reader, Writer и State в Control.SimpleMonad.
@@ -20,25 +18,22 @@ import System.Environment (getArgs)
 --
 -- а) Какое окружение получает второй Reader? Предскажите значение
 -- readerExample и запишите пару чисел в predictedReader.
-
 readerExample :: (Int, Int)
 readerExample = runReader (Reader (+ 1) >>= \x -> Reader (\env -> (x, env))) 4
 
 predictedReader :: (Int, Int)
-predictedReader = todo "predictedReader"
+predictedReader = (5, 4)
 
 -- б) Как получается итоговый журнал? Предскажите значение writerExample
 -- и запишите число и строку в predictedWriter.
-
 writerExample :: (Int, String)
 writerExample = runWriter (Writer (3, "a") >>= \x -> Writer (x + 1, show x))
 
 predictedWriter :: (Int, String)
-predictedWriter = todo "predictedWriter"
+predictedWriter = (4, "a3")
 
 -- в) После runState можно написать программу на встроенном языке
 -- с одной изменяемой ячейкой памяти.
-
 stateExample :: Int -> (Int, Int)
 stateExample = runState do
   x <- get
@@ -49,10 +44,8 @@ stateExample = runState do
 
 -- В этом синтаксисе записана обычная функция на Haskell типа Int -> (Int, Int).
 -- Напишите её в stateByHand без использования Control.SimpleMonad.
-
 stateByHand :: Int -> (Int, Int)
-stateByHand = todo "stateByHand"
-
+stateByHand s = (s, 2 * (s + 1))
 
 -- 1.2. Свободные переменные через Reader.
 --
@@ -61,7 +54,6 @@ stateByHand = todo "stateByHand"
 -- используя ask или asks для чтения окружения и local для входа под λ.
 -- В терме (λx. x) x правое вхождение x свободно.
 -- Решите задачу без функции reader.
-
 data Lam a = Var a | App (Lam a) (Lam a) | Lam a (Lam a)
   deriving (Eq, Show)
 
@@ -70,10 +62,9 @@ freeVarsReader lam = runReader (go lam) Set.empty
   where
     go :: Ord b => Lam b -> Reader (Set b) (Set b)
     go = \case
-      Var _ -> todo "freeVarsReader.Var"
+      Var x -> asks (\bound -> if Set.member x bound then Set.empty else Set.singleton x)
       App l r -> (<>) <$> go l <*> go r
-      Lam _ _ -> todo "freeVarsReader.Lam"
-
+      Lam x b -> local (Set.insert x) (go b)
 
 -- 1.3. Свободные переменные через Writer.
 --
@@ -81,10 +72,13 @@ freeVarsReader lam = runReader (go lam) Set.empty
 -- накапливается множество свободных имён. Используйте tell и censor;
 -- где должна заканчиваться область действия censor для каждого λ?
 -- Решите задачу без функции writer.
-
 freeVarsWriter :: Ord a => Lam a -> Set a
-freeVarsWriter = todo "freeVarsWriter"
-
+freeVarsWriter lam = snd (runWriter (go lam))
+  where
+    go = \case
+      Var x   -> tell (Set.singleton x)
+      App l r -> go l *> go r
+      Lam x b -> censor (Set.delete x) (go b)
 
 -- 1.4. Утилита cat.
 --
@@ -97,9 +91,18 @@ freeVarsWriter = todo "freeVarsWriter"
 --
 -- Разбор аргументов уже дан. Вынесите нумерацию строк в чистую функцию.
 -- Запустить пример можно командой make run ARGS="app/Main.hs -n".
-
 catOptions :: [String] -> (Maybe FilePath, Bool)
 catOptions args = (listToMaybe (delete "-n" args), "-n" `elem` args)
 
+numberLines :: String -> String
+numberLines "" = ""
+numberLines str = unlines (zipWith formatLine [1 :: Int ..] (lines str))
+  where
+    formatLine n line = "\t" ++ show n ++ "\t" ++ line
+
 mainCat :: IO ()
-mainCat = todo "mainCat"
+mainCat = do
+  args <- getArgs
+  let (mPath, withNumbering) = catOptions args
+  content <- maybe getContents readFile mPath
+  putStr $ if withNumbering then numberLines content else content
